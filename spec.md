@@ -225,6 +225,13 @@ Numbers are statically typed machine types by default, with Python-style arithme
   - a misplaced underscore: `'_' must be between digits`
   - a leading zero: `leading zeros are not allowed; use '0o' for octal`
 
+**Shorthand parameter syntax.** `$` and then decimal digits is one token, as in `$0` and `$12`. Like a number, it runs on through any letters, digits and `_` that follow, and any other character ends it, so `$0.1` is `$0` then `.1`, a tuple access. The leftmost problem is reported, with the span covering the whole run:
+
+- no digit right after `$`: `expected digits after '$'`, marking only the `$`
+- a letter or `_` after the digits: `invalid suffix 'abc' on '$0'` for `$0abc`, and `invalid suffix '_0' on '$1'` for `$1_0`
+- a leading zero, as in `$01`: `leading zeros are not allowed after '$'`
+- an index too large for `int`: `index after '$' is too large`
+
 **Modular arithmetic.** `Mod(m)` is a number type whose `+ - * **` are always reduced modulo `m`, so a problem that says "print the answer modulo 1,000,000,007" needs no `%` anywhere:
 
 ```

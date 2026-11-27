@@ -724,6 +724,35 @@ proc scanTokens(lexer: Lexer, inFString: bool) =
       lexer.emitToken(Token(kind: tkByte, byteVal: b), start)
       continue
 
+    if c == '$':
+      if lexer.peek(1) notin Digits:
+        lexer.fail(start, start + 1, "expected digits after '$'")
+
+      lexer.pos += 1
+      while lexer.peek() in Digits:
+        lexer.pos += 1
+
+      let digits = lexer.file.content[(start + 1) ..< lexer.pos]
+
+      if digits.len > 1 and digits[0] == '0':
+        lexer.fail(
+          start, lexer.getIdentStop(), "leading zeros are not allowed after '$'"
+        )
+
+      let idx =
+        try:
+          parseInt(digits)
+        except ValueError:
+          lexer.fail(start, lexer.getIdentStop(), "index after '$' is too large")
+
+      if lexer.peek() in IdentChars:
+        let stop = lexer.getIdentStop()
+        let suff = lexer.file.content[lexer.pos ..< stop]
+        lexer.fail(start, stop, &"invalid suffix '{suff}' on '${digits}'")
+
+      lexer.emitToken(Token(kind: tkDollar, argIndex: idx), start)
+      continue
+
     var match = false
     for str, tk in TokenSpellings.items:
       if strutils.continuesWith(lexer.file.content, str, lexer.pos):
