@@ -1,0 +1,3 @@
+err_long_byte.sher:1:1: error: byte literal holds more than one byte
+    'ab'
+    ^^^^
