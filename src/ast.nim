@@ -4,33 +4,33 @@ import std/strutils
 import std/strformat
 
 type OpKind* = enum
-  opNeg
-  opBitNot
-  opNot
-  opAdd
-  opSub
-  opMul
-  opDiv
-  opFloorDiv
-  opMod
-  opPower
-  opAnd
-  opOr
-  opBitAnd
-  opBitOr
-  opBitXor
-  opLShift
-  opRShift
-  opEq
-  opNeq
-  opLt
-  opLeq
-  opGt
-  opGeq
-  opIs
-  opIsNot
-  opIn
-  opNotIn
+  opNeg = "-"
+  opBitNot = "~"
+  opNot = "not"
+  opAdd = "+"
+  opSub = "-"
+  opMul = "*"
+  opDiv = "/"
+  opFloorDiv = "~/"
+  opMod = "%"
+  opPower = "**"
+  opAnd = "and"
+  opOr = "or"
+  opBitAnd = "&"
+  opBitOr = "|"
+  opBitXor = "^"
+  opLShift = "<<"
+  opRShift = ">>"
+  opEq = "=="
+  opNeq = "!="
+  opLt = "<"
+  opLeq = "<="
+  opGt = ">"
+  opGeq = ">="
+  opIs = "is"
+  opIsNot = "is not"
+  opIn = "in"
+  opNotIn = "not in"
 
 type
   FieldKind* = enum
@@ -49,26 +49,26 @@ type
 
   ASTKind* = enum
     # Leaves
-    astBool
-    astByte
-    astInt
-    astFloat
-    astString # plain string
-    astID
-    astNull
+    astBool = "bool"
+    astByte = "byte"
+    astInt = "int"
+    astFloat = "float"
+    astString = "string" # plain string
+    astID = "id"
+    astNull = "null"
     # Operators
-    astUnary
-    astBinary
-    astRange
-    astCompChain
+    astUnary = "unary"
+    astBinary = "binary"
+    astRange = "range"
+    astCompChain = "comp"
     # Postfix
-    astCall
-    astIndex
-    astAccess
-    astUnwrap
+    astCall = "call"
+    astIndex = "index"
+    astAccess = "access"
+    astUnwrap = "unwrap"
     # Compound
-    astTuple
-    astArray
+    astTuple = "tuple"
+    astArray = "array"
 
   ASTNode* = ref object
     id*: int
@@ -115,33 +115,33 @@ proc dump*(node: ASTNode, indent: int = 2): string =
   # Leaves
   case node.kind
   of astBool:
-    return &"(bool {node.boolVal})"
+    return &"({node.kind} {node.boolVal})"
   of astByte:
-    return &"(byte {node.byteVal.int})"
-  of astInt:
-    return &"(int {node.text})"
-  of astFloat:
-    return &"(float {node.text})"
+    return &"({node.kind} {node.byteVal.int})"
+  of astInt, astFloat:
+    return &"({node.kind} {node.text})"
   of astString:
-    return &"(string {escape(node.text)})"
+    return &"({node.kind} {escape(node.text)})"
   of astID:
-    return &"(id {node.name})"
+    return &"({node.kind} {node.name})"
   of astNull:
-    return &"(null)"
+    return &"({node.kind})"
   # Sequences
-  of astTuple:
-    var s = "(tuple\n"
-    for i, e in node.elements:
+  of astTuple, astArray:
+    if node.elements.len == 0:
+      return &"({node.kind})"
+    var s = &"({node.kind}\n"
+    for e in node.elements:
       let body = e.dump(indent).applyIndent(indent)
       s &= body & "\n"
     s &= ")"
     return s
-  of astArray:
-    var s = "(array \n"
-    for i, e in node.elements:
-      let body = e.dump(indent).applyIndent(indent)
-      s &= body & "\n"
-    s &= ")"
-    return s
+  of astUnary:
+    let child = node.unaryOperand.dump(indent).applyIndent(indent)
+    return &"({node.kind} {node.unaryOp}\n{child}\n)"
+  of astBinary:
+    let left = node.left.dump(indent).applyIndent(indent)
+    let right = node.right.dump(indent).applyIndent(indent)
+    return &"({node.kind} {node.binaryOp}\n{left}\n{right}\n)"
   else:
     return "(unsupported node)"
