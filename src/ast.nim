@@ -1,18 +1,17 @@
 import diag
-import lexer
 import span
 import std/strformat
-import std/options
 
 type OpKind* = enum
-  opMinus
   opNeg
+  opBitNot
   opNot
   opAdd
   opSub
   opMul
   opDiv
   opFloorDiv
+  opMod
   opPower
   opAnd
   opOr
@@ -31,7 +30,6 @@ type OpKind* = enum
   opIsNot
   opIn
   opNotIn
-  opRange
 
 type
   FieldKind* = enum
@@ -44,6 +42,10 @@ type
     of fldInt: fieldIndex*: int
 
 type
+  CallArg* = object
+    name*: ASTNode # ID node
+    value*: ASTNode
+
   ASTKind* = enum
     # Leaves
     astBool
@@ -52,24 +54,10 @@ type
     astFloat
     astString # plain string
     astID
-    # Operators (unary)
-    astMinus
-    astNeg
-    astNot
-    # operators (binary)
-    astAdd
-    astSub
-    astMul
-    astDiv
-    astFloorDiv
-    astPower
-    astAnd
-    astOr
-    astBitAnd
-    astBitOr
-    astBitXor
-    astLShift
-    astRShift
+    astNull
+    # Operators
+    astUnary
+    astBinary
     astRange
     astCompChain
     # Postfix
@@ -82,29 +70,31 @@ type
     astArray
 
   ASTNode* = ref object
+    id*: int
+    span*: Span
     case kind*: ASTKind
+    of astNull: discard
     of astInt, astFloat, astString: text*: string
     of astByte: byteVal*: uint8
     of astBool: boolVal*: bool
     of astID: name*: string
-    of astMinus, astNeg, astNot:
+    of astUnary:
       unaryOp*: OpKind
       unaryOperand*: ASTNode
-    of astAdd, astSub, astMul, astDiv, astFloorDiv, astPower, astAnd, astOr, astBitAnd,
-        astBitOr, astBitXor, astLShift, astRShift:
+    of astBinary:
       binaryOp*: OpKind
       left*: ASTNode
       right*: ASTNode
     of astRange:
-      rangeStart*: Option[ASTNode]
-      rangeEnd*: Option[ASTNode]
+      rangeStart*: ASTNode
+      rangeEnd*: ASTNode
       inclusive*: bool
     of astCompChain:
       compOps*: seq[OpKind]
       compOperands*: seq[ASTNode]
     of astCall:
       callee*: ASTNode
-      callArgs*: seq[ASTNode]
+      callArgs*: seq[CallArg]
     of astIndex:
       indexee*: ASTNode
       index*: ASTNode
