@@ -44,7 +44,7 @@ type
 
 type
   CallArg* = object
-    name*: ASTNode # ID node
+    nameID*: ASTNode # ID node
     value*: ASTNode
 
   ASTKind* = enum
@@ -87,8 +87,8 @@ type
       left*: ASTNode
       right*: ASTNode
     of astRange:
-      rangeStart*: ASTNode
-      rangeEnd*: ASTNode
+      start*: ASTNode
+      stop*: ASTNode
       inclusive*: bool
     of astCompChain:
       compOps*: seq[OpKind]
@@ -139,9 +139,60 @@ proc dump*(node: ASTNode, indent: int = 2): string =
   of astUnary:
     let child = node.unaryOperand.dump(indent).applyIndent(indent)
     return &"({node.kind} {node.unaryOp}\n{child}\n)"
+  of astUnwrap:
+    let child = node.unwrapee.dump(indent).applyIndent(indent)
+    return &"({node.kind}\n{child}\n)"
   of astBinary:
     let left = node.left.dump(indent).applyIndent(indent)
     let right = node.right.dump(indent).applyIndent(indent)
     return &"({node.kind} {node.binaryOp}\n{left}\n{right}\n)"
-  else:
-    return "(unsupported node)"
+  of astRange:
+    let op = if node.inclusive: "..=" else: ".."
+    let start =
+      if node.start != nil:
+        node.start.dump(indent).applyIndent(indent)
+      else:
+        "_".applyIndent(indent)
+    let stop =
+      if node.stop != nil:
+        node.stop.dump(indent).applyIndent(indent)
+      else:
+        "_".applyIndent(indent)
+    return &"({node.kind} {op}\n{start}\n{stop}\n)"
+  of astCompChain:
+    let ops = node.compOps.join(",")
+    var s = &"({node.kind} {ops}\n"
+    for e in node.compOperands:
+      let body = e.dump(indent).applyIndent(indent)
+      s &= body & "\n"
+    s &= ")"
+    return s
+  of astCall:
+    var s = &"({node.kind}\n"
+    s &= node.callee.dump(indent).applyIndent(indent) & "\n"
+    for e in node.callArgs:
+      if e.nameID == nil:
+        s &= e.value.dump(indent).applyIndent(indent) & "\n"
+      else:
+        let v = e.value.dump(indent).applyIndent(indent)
+        s &= (&"(arg {e.nameID.name}\n{v}\n)").applyIndent(indent) & "\n"
+    s &= ")"
+    return s
+  of astIndex:
+    var s = &"({node.kind}\n"
+    s &= node.indexee.dump(indent).applyIndent(indent) & "\n"
+    s &= node.index.dump(indent).applyIndent(indent) & "\n"
+    s &= ")"
+    return s
+  of astAccess:
+    let f =
+      case node.field.kind
+      of fldInt:
+        $node.field.fieldIndex
+      of fldID:
+        $node.field.fieldName
+    var s = &"({node.kind} {f}\n"
+    s &= node.accessee.dump(indent).applyIndent(indent) & "\n)"
+    return s
+  # else:
+  #   return "(unsupported node)"
