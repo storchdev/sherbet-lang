@@ -1,5 +1,6 @@
 import diag
 import span
+import std/strutils
 import std/strformat
 
 type OpKind* = enum
@@ -106,6 +107,41 @@ type
     of astTuple, astArray:
       elements*: seq[ASTNode]
 
-proc dump*(nodes: seq[ASTNode]): string =
-  # TODO
-  discard
+proc applyIndent(str: string, indent: int): string =
+  let tab = " ".repeat(indent)
+  return tab & str.replace("\n", "\n" & tab)
+
+proc dump*(node: ASTNode, indent: int = 2): string =
+  # Leaves
+  case node.kind
+  of astBool:
+    return &"(bool {node.boolVal})"
+  of astByte:
+    return &"(byte {node.byteVal.int})"
+  of astInt:
+    return &"(int {node.text})"
+  of astFloat:
+    return &"(float {node.text})"
+  of astString:
+    return &"(string {escape(node.text)})"
+  of astID:
+    return &"(id {node.name})"
+  of astNull:
+    return &"(null)"
+  # Sequences
+  of astTuple:
+    var s = "(tuple\n"
+    for i, e in node.elements:
+      let body = e.dump(indent).applyIndent(indent)
+      s &= body & "\n"
+    s &= ")"
+    return s
+  of astArray:
+    var s = "(array \n"
+    for i, e in node.elements:
+      let body = e.dump(indent).applyIndent(indent)
+      s &= body & "\n"
+    s &= ")"
+    return s
+  else:
+    return "(unsupported node)"
