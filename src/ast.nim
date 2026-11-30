@@ -1,4 +1,3 @@
-import diag
 import span
 import std/strutils
 import std/strformat
