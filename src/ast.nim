@@ -30,6 +30,8 @@ type OpKind* = enum
   opIsNot = "is not"
   opIn = "in"
   opNotIn = "not in"
+  opAt = "@"
+  opBackslash = "\\"
 
 type
   FieldKind* = enum
