@@ -100,9 +100,11 @@ type
     of astIndex:
       indexee*: ASTNode
       index*: ASTNode
+      isView*: bool
     of astAccess:
       accessee*: ASTNode
       field*: Field
+      isOptional*: bool
     of astUnwrap:
       unwrapee*: ASTNode
     of astTuple, astArray:

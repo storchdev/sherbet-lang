@@ -3,6 +3,7 @@ import lexer
 import ast
 import span
 import strformat
+import std/tables
 
 type Parser* = ref object
   file*: SherFile
@@ -52,6 +53,102 @@ proc finishNode(parser: Parser, node: ASTNode, startSpan: Span): ASTNode =
   let stopToken = parser.tokens[parser.pos - 1]
   node.span = initSpan(parser.file.index, startSpan.start, stopToken.span.stop)
   return node
+
+## Binding powers for unary prefix ops
+proc getPrefixBp(tk: TokenKind): int =
+  case tk
+  of tkMinus, tkTilde: 110
+  of tkNot: 30
+  else: 0
+
+## Infix binding powers
+proc getLbp(tk: TokenKind, lookahead: TokenKind): int =
+  case tk
+  of tkOr:
+    return 10
+  of tkAnd:
+    return 20
+  of tkNot:
+    if lookahead == tkIn:
+      return 30
+    else:
+      return 0
+  of tkEq, tkNeq, tkLt, tkGt, tkLeq, tkGeq, tkIn, tkIs:
+    return 30
+  of tkRange, tkRangeEq:
+    return 40
+  of tkPipe:
+    return 50
+  of tkCaret:
+    return 60
+  of tkAmp:
+    return 70
+  of tkLShift, tkRShift:
+    return 80
+  of tkPlus, tkMinus:
+    return 90
+  of tkMul, tkDiv, tkFloorDiv, tkMod, tkAt, tkBackslash:
+    return 100
+  of tkPower:
+    return 120
+  of tkDot, tkLParen, tkLBracket, tkDotBracket, tkBang, tkQuestionDot:
+    return 130
+  else:
+    return 0
+
+const prefixTable = {tkMinus: opNeg, tkTilde: opBitNot, tkNot: opNot}.toTable
+
+## Pratt parser (forward decl)
+proc parseExpr(parser: Parser, minBp: int = 0): ASTNode
+
+proc parsePrefix(parser: Parser): ASTNode =
+  let tok = parser.advance()
+  var node: ASTNode = nil
+
+  case tok.kind
+  of tkInt:
+    node = ASTNode(kind: astInt, text: tok.text)
+  of tkFloat:
+    node = ASTNode(kind: astFloat, text: tok.text)
+  of tkString:
+    node = ASTNode(kind: astString, text: tok.text)
+  of tkByte:
+    node = ASTNode(kind: astByte, byteVal: tok.byteVal)
+  of tkTrue:
+    node = ASTNode(kind: astBool, boolVal: true)
+  of tkFalse:
+    node = ASTNode(kind: astBool, boolVal: false)
+  of tkNull:
+    node = ASTNode(kind: astNull)
+  of tkID:
+    node = ASTNode(kind: astID, name: tok.text)
+  else:
+    discard
+
+  if node != nil:
+    return parser.finishNode(node, startSpan = tok.span)
+
+  if tok.kind in prefixTable:
+    let op = prefixTable[tok.kind]
+    let operand = parser.parseExpr(tok.kind.getPrefixBp())
+    node = ASTNode(kind: astUnary, unaryOp: op, unaryOperand: operand)
+    return parser.finishNode(node, startSpan = tok.span)
+
+  parser.fail(tok, "expected expression")
+
+proc parseInfix(parser: Parser, leftNode: ASTNode, lbp: int): ASTNode =
+  return ASTNode()
+
+## Pratt parser
+proc parseExpr(parser: Parser, minBp: int = 0): ASTNode =
+  var left = parser.parsePrefix()
+  while true:
+    let tok = parser.peek()
+    let lbp = tok.kind.getLbp(parser.peek(1).kind)
+    if lbp == 0 or lbp < minBp:
+      break
+    left = parser.parseInfix(left, lbp)
+  return left
 
 proc parseTokens*(parser: Parser): ASTNode =
   discard
