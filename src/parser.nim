@@ -134,6 +134,50 @@ proc parsePrefix(parser: Parser): ASTNode =
     node = ASTNode(kind: astUnary, unaryOp: op, unaryOperand: operand)
     return parser.finishNode(node, startSpan = tok.span)
 
+  case tok.kind
+  of tkLParen:
+    if parser.peek().kind == tkRParen:
+      discard parser.advance()
+      node = ASTNode(kind: astTuple, elements: @[])
+      return parser.finishNode(node, startSpan = tok.span)
+
+    let firstEl = parser.parseExpr(0) # advances to after the expr
+    if parser.peek().kind == tkRParen:
+      discard parser.advance()
+      return firstEl # (firstEl) = firstEl
+
+    var elements: seq[ASTNode] = @[]
+
+    # spec currently doesnt allow single element tuples but I think they should be allowed anyway
+    while true:
+      if parser.peek().kind == tkRParen:
+        break
+      discard parser.expect(tkComma)
+      if parser.peek().kind == tkRParen:
+        break
+      let el = parser.parseExpr(0)
+      elements.add(el)
+
+    node = ASTNode(kind: astTuple, elements: elements)
+    return parser.finishNode(node, startSpan = tok.span)
+  of tkLBracket:
+    var elements: seq[ASTNode] = @[]
+
+    # array loop is a bit different so it's simpler, dont need to handle single element special case
+    while true:
+      if parser.peek().kind == tkRBracket:
+        break
+      let el = parser.parseExpr(0)
+      elements.add(el)
+      if parser.peek().kind == tkRBracket:
+        break
+      discard parser.expect(tkComma)
+
+    node = ASTNode(kind: astArray, elements: elements)
+    return parser.finishNode(node, startSpan = tok.span)
+  else:
+    discard
+
   parser.fail(tok, "expected expression")
 
 proc parseInfix(parser: Parser, leftNode: ASTNode, lbp: int): ASTNode =
