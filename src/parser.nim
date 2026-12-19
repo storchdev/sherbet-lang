@@ -146,7 +146,7 @@ proc parsePrefix(parser: Parser): ASTNode =
       discard parser.advance()
       return firstEl # (firstEl) = firstEl
 
-    var elements: seq[ASTNode] = @[]
+    var elements = @[firstEl]
 
     # spec currently doesnt allow single element tuples but I think they should be allowed anyway
     while true:
@@ -157,6 +157,8 @@ proc parsePrefix(parser: Parser): ASTNode =
         break
       let el = parser.parseExpr(0)
       elements.add(el)
+
+    discard parser.expect(tkRParen)
 
     node = ASTNode(kind: astTuple, elements: elements)
     return parser.finishNode(node, startSpan = tok.span)
@@ -172,6 +174,8 @@ proc parsePrefix(parser: Parser): ASTNode =
       if parser.peek().kind == tkRBracket:
         break
       discard parser.expect(tkComma)
+
+    discard parser.expect(tkRBracket)
 
     node = ASTNode(kind: astArray, elements: elements)
     return parser.finishNode(node, startSpan = tok.span)
