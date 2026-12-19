@@ -184,8 +184,94 @@ proc parsePrefix(parser: Parser): ASTNode =
 
   parser.fail(tok, "expected expression")
 
-proc parseInfix(parser: Parser, leftNode: ASTNode, lbp: int): ASTNode =
-  return ASTNode()
+const infixTable = {
+  tkOr: opOr,
+  tkAnd: opAnd,
+  tkEq: opEq,
+  tkNeq: opNeq,
+  tkLt: opLt,
+  tkGt: opGt,
+  tkLeq: opLeq,
+  tkGeq: opGeq,
+  tkIn: opIn,
+  tkIs: opIs,
+  tkPipe: opBitOr,
+  tkCaret: opBitXor,
+  tkAmp: opBitAnd,
+  tkLShift: opLShift,
+  tkRShift: opRShift,
+  tkPlus: opAdd,
+  tkMinus: opSub,
+  tkMul: opMul,
+  tkDiv: opDiv,
+  tkFloorDiv: opFloorDiv,
+  tkMod: opMod,
+  tkAt: opAt,
+  tkBackslash: opBackslash,
+  tkPower: opPower,
+}.toTable
+
+const compTokens = {tkEq, tkNeq, tkLt, tkGt, tkLeq, tkGeq, tkIn, tkIs, tkNot}
+
+## Returns the AST rooted by the infix op the parser is currently on
+proc parseInfix(parser: Parser, left: ASTNode, lbp: int): ASTNode =
+  # lbp is for the current (first op)
+
+  let tok = parser.peek()
+
+  if tok.kind in compTokens:
+    var compOperands: seq[ASTNode] = @[left]
+    var compOps: seq[OpKind] = @[]
+    # comp chain loop
+    # first op is already checked but it's cleaner
+    while true:
+      let t = parser.peek()
+      if t.kind notin compTokens:
+        break
+
+      discard parser.advance()
+      # handle multi-token ops
+      let op =
+        case t.kind
+        of tkIs:
+          if parser.peek().kind == tkNot: opIsNot else: opIs
+        of tkNot:
+          # `not` by itself is not an infix, so expect a `in` after
+          discard parser.expect(tkIn)
+          opNotIn
+        else:
+          infixTable[t.kind]
+
+      if compOps.len > 1:
+        for o in compOps:
+          if o in {opIs, opIsNot}:
+            parser.fail(tok, &"`{o}` not allowed in comparison chains")
+              # this starts the range at the first comp op
+
+      compOps.add(op)
+      # use tkEq power as a proxy for all comp ops
+      compOperands.add(parser.parseExpr(tkEq.getLbp(tkEOF) + 1))
+
+    let node = ASTNode(kind: astCompChain, compOps: compOps, compOperands: compOperands)
+    return parser.finishNode(node, left.span)
+
+  discard parser.advance()
+
+  case tok.kind
+  of tkRange:
+    discard
+  of tkRangeEq:
+    discard
+  else:
+    let op = infixTable[tok.kind]
+    let rbp =
+      if tok.kind == tkPower:
+        110
+      else:
+        tok.kind.getLbp(tkEOF) + 1
+    let right = parser.parseExpr(rbp)
+    let node = ASTNode(kind: astBinary, binaryOp: op, left: left, right: right)
+    return parser.finishNode(node, left.span)
 
 ## Pratt parser
 proc parseExpr(parser: Parser, minBp: int = 0): ASTNode =
