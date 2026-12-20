@@ -97,33 +97,34 @@ proc getLbp(tk: TokenKind, lookahead: TokenKind): int =
     return 0
 
 const prefixTable = {tkMinus: opNeg, tkTilde: opBitNot, tkNot: opNot}.toTable
+const rangeExprStarts = {tkInt, tkByte, tkId, tkLParen, tkMinus}
 
 ## Pratt parser (forward decl)
 proc parseExpr(parser: Parser, minBp: int = 0): ASTNode
 
 proc parsePrefix(parser: Parser): ASTNode =
   let tok = parser.advance()
-  var node: ASTNode = nil
 
-  case tok.kind
-  of tkInt:
-    node = ASTNode(kind: astInt, text: tok.text)
-  of tkFloat:
-    node = ASTNode(kind: astFloat, text: tok.text)
-  of tkString:
-    node = ASTNode(kind: astString, text: tok.text)
-  of tkByte:
-    node = ASTNode(kind: astByte, byteVal: tok.byteVal)
-  of tkTrue:
-    node = ASTNode(kind: astBool, boolVal: true)
-  of tkFalse:
-    node = ASTNode(kind: astBool, boolVal: false)
-  of tkNull:
-    node = ASTNode(kind: astNull)
-  of tkID:
-    node = ASTNode(kind: astID, name: tok.text)
-  else:
-    discard
+  let node =
+    case tok.kind
+    of tkInt:
+      ASTNode(kind: astInt, text: tok.text)
+    of tkFloat:
+      ASTNode(kind: astFloat, text: tok.text)
+    of tkString:
+      ASTNode(kind: astString, text: tok.text)
+    of tkByte:
+      ASTNode(kind: astByte, byteVal: tok.byteVal)
+    of tkTrue:
+      ASTNode(kind: astBool, boolVal: true)
+    of tkFalse:
+      ASTNode(kind: astBool, boolVal: false)
+    of tkNull:
+      ASTNode(kind: astNull)
+    of tkID:
+      ASTNode(kind: astID, name: tok.text)
+    else:
+      nil
 
   if node != nil:
     return parser.finishNode(node, startSpan = tok.span)
@@ -131,14 +132,14 @@ proc parsePrefix(parser: Parser): ASTNode =
   if tok.kind in prefixTable:
     let op = prefixTable[tok.kind]
     let operand = parser.parseExpr(tok.kind.getPrefixBp())
-    node = ASTNode(kind: astUnary, unaryOp: op, unaryOperand: operand)
+    let node = ASTNode(kind: astUnary, unaryOp: op, unaryOperand: operand)
     return parser.finishNode(node, startSpan = tok.span)
 
   case tok.kind
   of tkLParen:
     if parser.peek().kind == tkRParen:
       discard parser.advance()
-      node = ASTNode(kind: astTuple, elements: @[])
+      let node = ASTNode(kind: astTuple, elements: @[])
       return parser.finishNode(node, startSpan = tok.span)
 
     let firstEl = parser.parseExpr(0) # advances to after the expr
@@ -160,7 +161,7 @@ proc parsePrefix(parser: Parser): ASTNode =
 
     discard parser.expect(tkRParen)
 
-    node = ASTNode(kind: astTuple, elements: elements)
+    let node = ASTNode(kind: astTuple, elements: elements)
     return parser.finishNode(node, startSpan = tok.span)
   of tkLBracket:
     var elements: seq[ASTNode] = @[]
@@ -177,7 +178,18 @@ proc parsePrefix(parser: Parser): ASTNode =
 
     discard parser.expect(tkRBracket)
 
-    node = ASTNode(kind: astArray, elements: elements)
+    let node = ASTNode(kind: astArray, elements: elements)
+    return parser.finishNode(node, startSpan = tok.span)
+  # These ranges are missing a start, could be missing a stop
+  of tkRange, tkRangeEq:
+    let rangeStop: ASTNode =
+      if tok.kind in rangeExprStarts:
+        parser.parseExpr(tkRange.getLbp(tkEOF) + 1)
+      else:
+        nil
+    let node = ASTNode(
+      kind: astRange, start: nil, stop: rangeStop, inclusive: tok.kind == tkRangeEq
+    )
     return parser.finishNode(node, startSpan = tok.span)
   else:
     discard
@@ -258,10 +270,17 @@ proc parseInfix(parser: Parser, left: ASTNode, lbp: int): ASTNode =
   discard parser.advance()
 
   case tok.kind
-  of tkRange:
-    discard
-  of tkRangeEq:
-    discard
+  # These ranges have a start, could be missing a stop
+  of tkRange, tkRangeEq:
+    let rangeStop: ASTNode =
+      if tok.kind in rangeExprStarts:
+        parser.parseExpr(lbp + 1) # lbp = tkRange.getLbp(tkEOF) = 40
+      else:
+        nil
+    let node = ASTNode(
+      kind: astRange, start: nil, stop: rangeStop, inclusive: tok.kind == tkRangeEq
+    )
+    return parser.finishNode(node, startSpan = tok.span)
   else:
     let op = infixTable[tok.kind]
     let rbp =
