@@ -97,9 +97,9 @@ proc getLbp(tk: TokenKind, lookahead: TokenKind): int =
     return 0
 
 const prefixTable = {tkMinus: opNeg, tkTilde: opBitNot, tkNot: opNot}.toTable
-const rangeExprStarts = {
+const exprStarts = {
   tkInt, tkByte, tkFloat, tkString, tkTrue, tkFalse, tkID, tkLParen, tkMinus,
-  tkLBracket, tkTilde, tkNot,
+  tkLBracket, tkTilde, tkNot, tkNull,
 }
 
 ## Pratt parser (forward decl)
@@ -187,7 +187,7 @@ proc parsePrefix(parser: Parser): ASTNode =
   of tkRange, tkRangeEq:
     let rangeStop: ASTNode =
       # currently at the token after .. or ..=
-      if parser.peek().kind in rangeExprStarts:
+      if parser.peek().kind in exprStarts:
         parser.parseExpr(tkRange.getLbp(tkEOF) + 1)
       else:
         nil
@@ -275,7 +275,6 @@ proc parseInfix(parser: Parser, left: ASTNode, lbp: int): ASTNode =
       for o in compOps:
         if o in {opIs, opIsNot}:
           parser.fail(tok, &"`{o}` not allowed in comparison chains")
-            # this starts the range at the first comp op
 
     let node = ASTNode(kind: astCompChain, compOps: compOps, compOperands: compOperands)
     return parser.finishNode(node, left.span)
@@ -286,7 +285,7 @@ proc parseInfix(parser: Parser, left: ASTNode, lbp: int): ASTNode =
   # These ranges have a start, could be missing a stop
   of tkRange, tkRangeEq:
     let rangeStop: ASTNode =
-      if parser.peek().kind in rangeExprStarts:
+      if parser.peek().kind in exprStarts:
         parser.parseExpr(lbp + 1) # lbp = tkRange.getLbp(tkEOF) = 40
       else:
         nil
@@ -323,7 +322,9 @@ proc parseExpr(parser: Parser, minBp: int = 0): ASTNode =
 
 proc parseTokens*(parser: Parser): ASTNode =
   # only support expression parsing for now, rdp is later
-  return parser.parseExpr()
+  result = parser.parseExpr()
+  # make sure we parse everything
+  discard parser.expect(tkEOF)
 
 proc parse*(tokens: seq[Token], file: SherFile, sink: DiagnosticSink): ASTNode =
   let parser = Parser(file: file, tokens: tokens, sink: sink, pos: 0)
