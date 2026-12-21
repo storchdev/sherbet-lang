@@ -97,7 +97,10 @@ proc getLbp(tk: TokenKind, lookahead: TokenKind): int =
     return 0
 
 const prefixTable = {tkMinus: opNeg, tkTilde: opBitNot, tkNot: opNot}.toTable
-const rangeExprStarts = {tkInt, tkByte, tkId, tkLParen, tkMinus}
+const rangeExprStarts = {
+  tkInt, tkByte, tkFloat, tkString, tkTrue, tkFalse, tkID, tkLParen, tkMinus,
+  tkLBracket, tkTilde, tkNot,
+}
 
 ## Pratt parser (forward decl)
 proc parseExpr(parser: Parser, minBp: int = 0): ASTNode
@@ -183,10 +186,16 @@ proc parsePrefix(parser: Parser): ASTNode =
   # These ranges are missing a start, could be missing a stop
   of tkRange, tkRangeEq:
     let rangeStop: ASTNode =
-      if tok.kind in rangeExprStarts:
+      # currently at the token after .. or ..=
+      if parser.peek().kind in rangeExprStarts:
         parser.parseExpr(tkRange.getLbp(tkEOF) + 1)
       else:
         nil
+    # peek after the current range node for chaining
+    if parser.peek().kind in {tkRange, tkRangeEq}:
+      parser.fail(
+        parser.peek(), "ranges don't chain; use parentheses instead like (a..b)..c"
+      )
     let node = ASTNode(
       kind: astRange, start: nil, stop: rangeStop, inclusive: tok.kind == tkRangeEq
     )
@@ -246,7 +255,11 @@ proc parseInfix(parser: Parser, left: ASTNode, lbp: int): ASTNode =
       let op =
         case t.kind
         of tkIs:
-          if parser.peek().kind == tkNot: opIsNot else: opIs
+          if parser.peek().kind == tkNot:
+            discard parser.advance()
+            opIsNot
+          else:
+            opIs
         of tkNot:
           # `not` by itself is not an infix, so expect a `in` after
           discard parser.expect(tkIn)
@@ -254,15 +267,15 @@ proc parseInfix(parser: Parser, left: ASTNode, lbp: int): ASTNode =
         else:
           infixTable[t.kind]
 
-      if compOps.len > 1:
-        for o in compOps:
-          if o in {opIs, opIsNot}:
-            parser.fail(tok, &"`{o}` not allowed in comparison chains")
-              # this starts the range at the first comp op
-
       compOps.add(op)
       # use tkEq power as a proxy for all comp ops
       compOperands.add(parser.parseExpr(tkEq.getLbp(tkEOF) + 1))
+
+    if compOps.len > 1:
+      for o in compOps:
+        if o in {opIs, opIsNot}:
+          parser.fail(tok, &"`{o}` not allowed in comparison chains")
+            # this starts the range at the first comp op
 
     let node = ASTNode(kind: astCompChain, compOps: compOps, compOperands: compOperands)
     return parser.finishNode(node, left.span)
@@ -273,14 +286,19 @@ proc parseInfix(parser: Parser, left: ASTNode, lbp: int): ASTNode =
   # These ranges have a start, could be missing a stop
   of tkRange, tkRangeEq:
     let rangeStop: ASTNode =
-      if tok.kind in rangeExprStarts:
+      if parser.peek().kind in rangeExprStarts:
         parser.parseExpr(lbp + 1) # lbp = tkRange.getLbp(tkEOF) = 40
       else:
         nil
+    # peek after the current range node for chaining
+    if parser.peek().kind in {tkRange, tkRangeEq}:
+      parser.fail(
+        parser.peek(), "ranges don't chain; use parentheses instead like (a..b)..c"
+      )
     let node = ASTNode(
-      kind: astRange, start: nil, stop: rangeStop, inclusive: tok.kind == tkRangeEq
+      kind: astRange, start: left, stop: rangeStop, inclusive: tok.kind == tkRangeEq
     )
-    return parser.finishNode(node, startSpan = tok.span)
+    return parser.finishNode(node, startSpan = left.span)
   else:
     let op = infixTable[tok.kind]
     let rbp =
@@ -304,7 +322,8 @@ proc parseExpr(parser: Parser, minBp: int = 0): ASTNode =
   return left
 
 proc parseTokens*(parser: Parser): ASTNode =
-  discard
+  # only support expression parsing for now, rdp is later
+  return parser.parseExpr()
 
 proc parse*(tokens: seq[Token], file: SherFile, sink: DiagnosticSink): ASTNode =
   let parser = Parser(file: file, tokens: tokens, sink: sink, pos: 0)
